@@ -13,6 +13,7 @@ Noveliser2 takes a brief description of a novel and autonomously generates:
 - A detailed outline
 - A persistent style sheet: viewpoint distance, character voices, rhythm, imagery, worked examples and revision guidance
 - Full prose for every chapter and section, with evidence-based checks for repetitive rhetorical habits
+- An independent whole-book reader pass for gaps, discontinuities, character identity, motivation and missing transitions, followed by targeted edits and rereview
 - A cover image and chapter illustrations
 - A finished EPUB, Markdown manuscript and clean audiobook narration script
 - Optional resumable remote narration, assembled into a chaptered M4B audiobook
@@ -67,11 +68,19 @@ Set a custom author name:
 ./run create "Your story idea" --author "Jane Smith"
 ```
 
+Limit the whole-book continuity loop to one or two rounds instead of the default three:
+
+```bash
+./run create "Your story idea" --max-edit-rounds 2
+```
+
 ### Style and revision
 
 Use `--style "your voice brief"` to steer a book. The directive survives resume. Every scene receives the full saved style sheet, including positive examples and character-specific dialogue choices. Older checkpoints retain their existing decisions and receive missing fields through a cached enrichment step.
 
 The standing guidance and calibrated checks target **repetition**, not a ban on literary devices: recurring triads, corrective antithesis, stock body language, polished therapist/debate dialogue, mixed imagery and explanatory morals. A flagged scene gets at most one revision; the original remains when the revision fails structural checks or does not reduce the measured excess. These are editorial heuristics, not an authorship detector. See [the source-linked research](docs/ai-prose-research.md) and `src/craft.py`.
+
+After all sections are written, a fresh editor reads the complete novel in order as a reader. It reports places where events, identities, motives, locations or transitions cause confusion, with exact section-level repairs. A section editor applies only those passages (every other word of the scene is verified unchanged) and a fresh editor rereads the whole book. A clean rereview stops immediately; otherwise at most three edit rounds run, each verified by a reread. Remaining issues are recorded as unresolved in `continuity_report.json`, never presented as a clean review. All reading editions and speaker-tagged chapter audio are produced from the final accepted text. Review/edit responses are cached by their full prompts and resume safely after interruption.
 
 ### Export ebook and audiobook
 

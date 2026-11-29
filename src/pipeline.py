@@ -1,3 +1,4 @@
+import json
 from datetime import datetime
 from pathlib import Path
 
@@ -8,6 +9,7 @@ from backend import skip_images
 from book_export import manuscript_from_sections, write_reading_editions
 from break_into_chapters import break_into_chapters
 from break_into_sections import break_into_sections
+from continuity_editor import MAX_EDIT_ROUNDS, REPORT_NAME, edit_novel
 from create_characters import create_characters
 from create_outline import create_outline
 from define_writing_style import define_writing_style, enrich_writing_style
@@ -27,6 +29,7 @@ from models import (
     WritingStyle,
 )
 from record import (
+    _step_file_name,
     record,
     reset_novel_dir,
     resolve_novel_dir,
@@ -51,7 +54,10 @@ def write_novel(
     title: str | None = None,
     style_directive: str | None = None,
     cover_image: Path | None = None,
+    max_edit_rounds: int = MAX_EDIT_ROUNDS,
 ) -> Path:
+    if isinstance(max_edit_rounds, bool) or not isinstance(max_edit_rounds, int) or not 1 <= max_edit_rounds <= MAX_EDIT_ROUNDS:
+        raise ValueError(f"max_edit_rounds must be between 1 and {MAX_EDIT_ROUNDS}")
     if continue_novel_dir:
         set_continue_mode(True)
         set_novel_dir(continue_novel_dir)
@@ -175,13 +181,11 @@ def write_novel(
     memory_path = novel_dir / "retrieval_memory.json"
     memory = RetrievalMemory.load(memory_path)
     content_by_chapter = {}
-    lines_by_chapter: dict[int, list[dict]] = {}
     chapter_images = {}
     current_subagent_id: str | None = None
 
     for chapter in chapter_plan.chapters:
         content_by_chapter[chapter.number] = {}
-        lines_by_chapter[chapter.number] = []
 
         # generate chapter image
         if not skip_images():
@@ -222,7 +226,6 @@ def write_novel(
             )
 
             section_text, _ = _extract_section_result(section_result)
-            section_lines = _extract_section_lines(section_result)
             # carry the subagent forward so the next scene continues the same
             # conversation (its context persists; orchestrator pays only for the
             # new scene prompt).
@@ -236,19 +239,36 @@ def write_novel(
             memory.save(memory_path)
             all_text += "\n\n" + section_text
             content_by_chapter[chapter.number][section.number] = section_text
-            lines_by_chapter[chapter.number].extend(section_lines)
 
-        # speaker-labeled audio segments for this chapter, assembled from the
-        # model's own tagged lines (generated, not parsed).
-        record(
-            f"Write chapter {chapter.number} audio",
-            lambda ch=chapter, ch_lines=lines_by_chapter[chapter.number]: write_chapter_audio(
-                novel_dir, ch.number, ch_lines
-            ),
-            novel_dir,
-        )
+    # Step 11: a reader-style whole-book continuity edit. It runs after every
+    # section is accepted and before any audio or reading edition is written,
+    # so all downstream artifacts use the final prose. edit_novel continues
+    # its own durable journal on resume and restores accepted repairs into
+    # content_by_chapter and the section checkpoints.
+    from metadata import update_metadata_step
 
-    # step 11: create epub
+    update_metadata_step(novel_dir, "Edit novel continuity", completed=False)
+    continuity_report = edit_novel(
+        novel_dir, chapter_plan, content_by_chapter, characters, writing_style, max_rounds=max_edit_rounds,
+    )
+    update_metadata_step(novel_dir, "Edit novel continuity", completed=True)
+    if continuity_report["status"] == "clean":
+        print(f"\n{Fore.GREEN}Continuity review clean after {continuity_report['rounds_used']} "
+              f"edit round(s).{Style.RESET_ALL}")
+    else:
+        print(f"\n{Fore.YELLOW}Continuity editing used {continuity_report['rounds_used']} edit round(s); "
+              f"{len(continuity_report['unresolved_issues'])} issue(s) remain. See {REPORT_NAME}.{Style.RESET_ALL}")
+
+    # Speaker-labelled audio segments, rebuilt every run from the final tagged
+    # lines in the section checkpoints, so pre-edit audio can never survive.
+    for chapter in chapter_plan.chapters:
+        final_lines = []
+        for number in sorted(content_by_chapter[chapter.number]):
+            checkpoint = novel_dir / _step_file_name(f"Write chapter {chapter.number} section {number}")
+            final_lines.extend(_extract_section_lines(json.loads(checkpoint.read_text(encoding="utf-8"))))
+        write_chapter_audio(novel_dir, chapter.number, final_lines)
+
+    # step 12: create epub
     chapters_data = [ch.model_dump() if hasattr(ch, "model_dump") else ch for ch in chapter_plan.chapters]
     # Rebuild all editions from the same final prose, even on resume: cached
     # JSON paths alone do not prove an exported artifact still exists.

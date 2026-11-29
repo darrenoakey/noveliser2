@@ -265,6 +265,18 @@ class Fact(BaseModel):
 # the generated prose for a section. new_facts is retained for backward
 # compatibility with checkpoint files written by the old fact-ledger pipeline;
 # the current retrieval-memory pipeline leaves it empty.
+class ContinuityIssue(BaseModel):
+    id: str = Field(min_length=1, description="Stable identifier for this reader reaction")
+    category: str = Field(min_length=1, description="Discontinuity, gap, identity, motivation, causality or transition")
+    location: str = Field(min_length=1, description="Chapter/section and the exact quoted passage")
+    problem: str = Field(min_length=1, description="What confused or broke immersion for the reader")
+    edit_instruction: str = Field(min_length=1, description="Concrete local repair that preserves established canon")
+    section_id: str = Field(pattern=r"^ch[1-9]\d*\.s[1-9]\d*$", description="Section to repair, e.g. ch2.s1")
+    quote: str = Field(min_length=1, description="Exact current prose to replace or anchor the repair")
+    replacement: str = Field(min_length=1, description="Complete replacement for quote")
+    status: str = Field(default="open", pattern="^(open|fixed|unresolved)$")
+
+
 class SectionResult(BaseModel):
     text: str = Field(description="The narrative text")
     new_facts: list[Fact] = Field(

@@ -47,3 +47,19 @@ def test_combined_artifacts():
     text = "It wa s dark.She RAN and the h air lifted."
     out = sanitize_prose(text)
     assert out == "It was dark. She ran and the hair lifted."
+
+
+# ##################################################################
+# short real words, contractions and possessives are never fused
+def test_does_not_fuse_short_real_words_or_contractions():
+    for text in ('"You\'ve got him," Tavit told her.', "a window set low in the wall",
+                 "into Ista's bag without", "She can't get broth down", "the old cat sat",
+                 "I'd say", "We'll see", "a red fox ran", "Bell's lip"):
+        assert sanitize_prose(text) == text
+
+
+# ##################################################################
+# closing quotes stay attached to their sentence
+def test_does_not_split_closing_quotes():
+    for text in ('"Hold the rope."', '"Stop." He turned.', "'Go.' She went.", '"Why?"\n\n"Because."'):
+        assert sanitize_prose(text) == text

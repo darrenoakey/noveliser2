@@ -63,6 +63,7 @@ def command_create(args: argparse.Namespace) -> int:
             title=args.title,
             style_directive=args.style,
             cover_image=Path(args.cover).expanduser() if args.cover else None,
+            max_edit_rounds=args.max_edit_rounds,
         )
         return 0
     except KeyboardInterrupt:
@@ -322,6 +323,8 @@ def main(argv: list[str]) -> int:
     p_create.add_argument("--chapters", type=int, default=10, help="Number of chapters (default: 10)")
     p_create.add_argument("--sections", type=int, default=10, help="Sections per chapter (default: 10)")
     p_create.add_argument("--author", default="Darren Oakey", help="Author name")
+    p_create.add_argument("--max-edit-rounds", type=int, choices=range(1, 4), default=3,
+                          help="Maximum whole-book continuity edit/review rounds (default: 3)")
     add_backend_options(p_create)
     p_create.set_defaults(func=command_create)
 

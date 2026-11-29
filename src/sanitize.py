@@ -21,18 +21,30 @@ import re
 
 # ##################################################################
 # mid-word stray space
-# lowercase fragments glued by a stray space: "h ad" -> "had", "wa s" ->
-# "was", "thi s" -> "this". We fuse when neither fragment is a standalone
-# common word AND the fused result is not a blocked short word — so legit
-# sequences like "he ran" / "it is" are preserved while broken words fuse.
-_MIDWORD_SPACE = re.compile(r"\b([a-z]{1,3}) ([a-z]{1,3})\b")
+# a word broken by a stray space: "h ad" -> "had", "wa s" -> "was", "thi s"
+# -> "this". Two short real words ("set low", "he ran") are far more common
+# than a broken one, so fusing requires that one side is a one- or two-letter
+# fragment that is not itself an English word. A fragment after an
+# apostrophe is a contraction or possessive ("you've got", "Ista's bag"),
+# never a break.
+_MIDWORD_SPACE = re.compile(r"(?<![\w'’])([a-z]{1,3}) ([a-z]{1,3})\b")
+
+# every one- and two-letter English word likely in prose; anything else that
+# short standing alone is a fragment of a broken word.
+_SHORT_WORDS = {
+    "a", "i", "o", "ad", "ah", "am", "an", "as", "at", "aw", "ax", "be", "by", "do", "eh", "ex", "go",
+    "ha", "he", "hi", "hm", "ho", "id", "if", "in", "is", "it", "lo", "ma", "me", "mm", "mu", "my", "no",
+    "of", "oh", "ok", "on", "or", "ow", "ox", "pa", "pi", "so", "to", "uh", "um", "up", "us", "we", "ye",
+    "yo",
+}
 
 # ##################################################################
 # fused sentence boundary
 # a period directly followed by a capital with no space. We re-split rather
 # than glue, because gluing risks inventing text; splitting only restores
-# the spacing the model dropped.
-_FUSED_BOUNDARY = re.compile(r"([.!?])([A-Z\"'])")
+# the spacing the model dropped. A straight quote after a full stop is almost
+# always a closing quote ("Hold the rope."), so quotes are never split.
+_FUSED_BOUNDARY = re.compile(r"([.!?])([A-Z])")
 
 # ##################################################################
 # lowercase stray mid-word capitals
@@ -61,6 +73,10 @@ _STOPWORDS = {
 _FUSE_BLOCKLIST = {"as", "is", "it", "in", "on", "at", "an", "be", "by", "do", "go", "he", "if", "me", "my", "no", "of", "oh", "ok", "or", "so", "to", "up", "us", "we"}
 
 
+def _is_fragment(word: str) -> bool:
+    return len(word) <= 2 and word not in _SHORT_WORDS
+
+
 # ##################################################################
 # fuse mid-word stray spaces
 def _fuse_midword(text: str) -> str:
@@ -68,6 +84,8 @@ def _fuse_midword(text: str) -> str:
         first, second = match.group(1), match.group(2)
         # if either fragment is a legit standalone word, leave it alone
         if first in _STOPWORDS or second in _STOPWORDS:
+            return match.group(0)
+        if not (_is_fragment(first) or _is_fragment(second)):
             return match.group(0)
         fused = first + second
         if fused in _FUSE_BLOCKLIST:

@@ -25,6 +25,8 @@ Images use the configured durable Codex image service, never an arbiter image fa
 
 Continuity retrieval embeds prior sentences remotely and retrieves established details. `SectionResult.lines` retains model-generated speaker tags; ebook prose and the single-narrator script preserve dialogue attribution rather than inventing post-hoc speaker labels.
 
+After all sections are accepted, `continuity_editor.edit_novel` gives the complete manuscript to a fresh reader-reviewer, which returns exactly anchored quote/replacement repairs. A section editor sees the scene's numbered tagged lines and returns replacements for line ranges only; code splices them in and accepts the result only if every changed word lies inside a quoted passage (word-level diff), otherwise the scene is kept and the rejection journaled. A fresh reviewer then rereads the whole book: clean exits early, at most three edit rounds run, the last round is still verified, and what the final reader flags is recorded as unresolved. `continuity_report.json` journals reviews and accepted edits before checkpoints change, so resume is idempotent; responses are cached by full prompt identity. The pipeline runs this before rebuilding `audio_chapter_N.json` from final checkpoint lines and all reading editions.
+
 Structured model replies can contain literal newlines inside a long JSON string. `brain._extract_json` preserves newline/CR/tab content, rejects other raw controls and requires an object; malformed structure receives one real retry before failure. A captured Fable response in `src/style_samples/responses/` guards this case. Corpus excerpts live under `human/` and `generated/`.
 
 ## Publication checks
@@ -32,3 +34,7 @@ Structured model replies can contain literal newlines inside a long JSON string.
 `book.json` is the authoritative final prose. Re-exporting preserves its exact bytes and provenance when content is unchanged; stable SHA-256 cache identities survive Python restarts. Freeze/review the source before synthesis, and require ebook/audio source checksums to agree. Do not copy a changed chunk's audio just because its index matches.
 
 `audiobook.py` bounds every input, proves ordered text coverage, checks item/frame counts and speaking-rate bounds, validates M4B chapter timing and decodes all AAC. Those checks do not prove every pronunciation. `delivery.json` distinguishes a checksum-verified local iCloud copy from server upload, and an import request from an actual Books library entry. Read Books' SQLite library only; never write it directly.
+
+`sanitize_prose` only fuses a split word when one side is a 1-2 letter non-word fragment and never after an apostrophe, and never splits a full stop from a closing quote; the older rules corrupted `The_Arrangement_of_Us` ("setlow", `. "`).
+
+Live model runs of the continuity editor (a whole-book review takes many minutes) must be started fully detached (new session, output to a log file) and slept on; never wait for them inside a tool call.
